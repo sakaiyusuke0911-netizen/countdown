@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Countdown">
+<title>カウントダウン</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ctext x='90' y='115' font-size='90' text-anchor='middle' fill='%23fff' font-family='-apple-system'%3E⏱%3C/text%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    background: #0a0a0a;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) 20px env(safe-area-inset-bottom);
+    min-height: 100vh;
+    -webkit-user-select: none; user-select: none;
+  }
+  h1 { font-size: 18px; font-weight: 500; opacity: 0.6; margin: 0 0 30px; letter-spacing: 2px; }
+  .display {
+    font-size: 64px;
+    font-weight: 200;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    margin: 20px 0 40px;
+    text-align: center;
+    min-height: 80px;
+  }
+  .display.done { color: #ff453a; animation: pulse 0.6s infinite alternate; }
+  @keyframes pulse { to { opacity: 0.4; } }
+  .input-area {
+    display: flex; flex-direction: column;
+    gap: 12px; width: 100%; max-width: 320px;
+  }
+  label { font-size: 13px; opacity: 0.6; margin-bottom: -6px; }
+  input[type="time"], input[type="datetime-local"] {
+    background: #1c1c1e; color: #fff;
+    border: 1px solid #2c2c2e; border-radius: 12px;
+    padding: 14px 16px; font-size: 18px;
+    width: 100%; font-family: inherit;
+    -webkit-appearance: none;
+  }
+  .mode-switch {
+    display: flex; background: #1c1c1e; border-radius: 10px;
+    padding: 3px; margin-bottom: 8px;
+  }
+  .mode-switch button {
+    flex: 1; padding: 8px; border: none; background: transparent;
+    color: #fff; font-size: 14px; border-radius: 8px;
+    font-family: inherit; cursor: pointer;
+  }
+  .mode-switch button.active { background: #3a3a3c; }
+  .buttons { display: flex; gap: 10px; margin-top: 8px; }
+  .btn {
+    flex: 1; padding: 16px; border: none; border-radius: 12px;
+    font-size: 17px; font-weight: 600; color: #fff;
+    font-family: inherit; cursor: pointer;
+  }
+  .btn-start { background: #30d158; }
+  .btn-stop { background: #ff453a; }
+  .btn:active { opacity: 0.7; }
+  .target { font-size: 13px; opacity: 0.5; margin-top: 16px; min-height: 18px; }
+</style>
+</head>
+<body>
+  <h1>COUNTDOWN</h1>
+  <div id="display" class="display">--:--:--</div>
+
+  <div class="input-area">
+    <div class="mode-switch">
+      <button id="modeTime" class="active" onclick="switchMode('time')">時刻のみ</button>
+      <button id="modeDateTime" onclick="switchMode('datetime')">日時指定</button>
+    </div>
+
+    <label id="lblTarget">目標時刻</label>
+    <input type="time" id="inputTime" step="1">
+    <input type="datetime-local" id="inputDateTime" step="1" style="display:none">
+
+    <div class="buttons">
+      <button class="btn btn-start" onclick="start()">開始</button>
+      <button class="btn btn-stop" onclick="stop()">停止</button>
+    </div>
+    <div class="target" id="targetLabel"></div>
+  </div>
+
+<script>
+  let timerId = null;
+  let targetDate = null;
+  let mode = 'time';
+
+  const display = document.getElementById('display');
+  const inputTime = document.getElementById('inputTime');
+  const inputDateTime = document.getElementById('inputDateTime');
+  const targetLabel = document.getElementById('targetLabel');
+
+  function switchMode(m) {
+    mode = m;
+    document.getElementById('modeTime').classList.toggle('active', m === 'time');
+    document.getElementById('modeDateTime').classList.toggle('active', m === 'datetime');
+    inputTime.style.display = m === 'time' ? 'block' : 'none';
+    inputDateTime.style.display = m === 'datetime' ? 'block' : 'none';
+  }
+
+  function parseTarget() {
+    if (mode === 'time') {
+      const v = inputTime.value;
+      if (!v) return null;
+      const [h, mi, s] = v.split(':').map(Number);
+      const t = new Date();
+      t.setHours(h, mi, s || 0, 0);
+      if (t <= new Date()) t.setDate(t.getDate() + 1);
+      return t;
+    } else {
+      const v = inputDateTime.value;
+      if (!v) return null;
+      return new Date(v);
+    }
+  }
+
+  function fmt(n) { return String(n).padStart(2, '0'); }
+
+  function tick() {
+    if (!targetDate) return;
+    const diff = targetDate - new Date();
+    if (diff <= 0) {
+      display.textContent = '時間です!';
+      display.classList.add('done');
+      clearInterval(timerId);
+      timerId = null;
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 400]);
+      return;
+    }
+    const totalSec = Math.floor(diff / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    display.textContent = `${fmt(h)}:${fmt(m)}:${fmt(s)}`;
+  }
+
+  function start() {
+    const t = parseTarget();
+    if (!t || isNaN(t)) {
+      alert('目標時刻を入力してください');
+      return;
+    }
+    targetDate = t;
+    display.classList.remove('done');
+    targetLabel.textContent = '目標: ' + t.toLocaleString('ja-JP');
+    tick();
+    if (timerId) clearInterval(timerId);
+    timerId = setInterval(tick, 250);
+  }
+
+  function stop() {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    targetDate = null;
+    display.textContent = '--:--:--';
+    display.classList.remove('done');
+    targetLabel.textContent = '';
+  }
+
+  // 画面復帰時に即座に再計算
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && targetDate) tick();
+  });
+
+  // 画面スリープ抑止のための軽い仕掛け(スタンドアロン時のみ)
+  if (window.navigator.standalone) {
+    setInterval(() => {
+      if (targetDate) window.scrollTo(0, 0);
+    }, 30000);
+  }
+</script>
+</body>
+</html>
